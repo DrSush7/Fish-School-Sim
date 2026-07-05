@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Fish School Playground</title>
+<style>
+  :root { accent-color: #ff4b4b; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; padding:0; height:100%; background:#0e1117; color:#fafafa; font-family: -apple-system, Segoe UI, Roboto, Arial, sans-serif; overflow:hidden; }
+  .app { display:flex; height:100vh; width:100vw; }
+  .sidebar {
+    width: 300px; min-width:300px; background:#171b23; padding:18px 20px;
+    overflow-y:auto; border-right:1px solid #262730;
+  }
+  .sidebar h1 { font-size:20px; margin:0 0 4px 0; }
+  .sidebar .subtitle { font-size:12px; color:#9aa0a6; margin-bottom:18px; }
+  .section-title { font-size:13px; font-weight:600; color:#ff4b4b; text-transform:uppercase; letter-spacing:.04em; margin:20px 0 10px 0; }
+  .control { margin-bottom:16px; }
+  .control label { display:flex; justify-content:space-between; font-size:13px; margin-bottom:4px; color:#e6e6e6; }
+  .control label span.val { color:#ff4b4b; font-weight:600; }
+  input[type=range] { width:100%; accent-color:#ff4b4b; }
+  .checkbox-row { display:flex; align-items:center; gap:8px; margin-bottom:12px; font-size:13px; }
+  .checkbox-row input { accent-color:#ff4b4b; width:16px; height:16px; }
+  .buttons { display:flex; gap:8px; margin:16px 0; }
+  button {
+    flex:1; background:#ff4b4b; color:white; border:none; border-radius:6px;
+    padding:9px 10px; font-size:13px; font-weight:600; cursor:pointer;
+  }
+  button.secondary { background:#31333f; color:#fafafa; }
+  button:hover { filter:brightness(1.08); }
+  .algo {
+    background:#0e1117; border:1px solid #262730; border-radius:6px;
+    padding:10px 12px; font-family: Consolas, "Courier New", monospace; font-size:12px;
+    line-height:1.6; color:#c8ccd0; white-space:pre;
+  }
+  .algo .rule { color:#ff8f8f; }
+  .main { flex:1; position:relative; }
+  canvas { display:block; background:#0e1117; }
+  .hud {
+    position:absolute; top:12px; right:12px; font-size:13px; font-weight:600; color:#fafafa;
+    background:rgba(23,27,35,0.75); padding:7px 14px; border-radius:6px;
+  }
+  .hud span { color:#ff4b4b; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="sidebar">
+    <h1>Fish School Playground</h1>
+    <div class="subtitle">Move your mouse over the canvas — it's the shark.</div>
+
+    <div class="buttons">
+      <button id="toggleBtn">Pause</button>
+      <button id="resetBtn" class="secondary">Reset</button>
+    </div>
+
+    <div class="section-title">School size</div>
+    <div class="control">
+      <label>Number of fish <span class="val" id="val-count">150</span></label>
+      <input type="range" id="count" min="10" max="400" step="10" value="150">
+    </div>
+    <div class="control">
+      <label>Perception radius (near) <span class="val" id="val-perc">55</span></label>
+      <input type="range" id="perc" min="10" max="150" step="1" value="55">
+    </div>
+
+    <div class="section-title">Rule weights</div>
+    <div class="control">
+      <label>Separation — avoid(near) <span class="val" id="val-sep">1.5</span></label>
+      <input type="range" id="sep" min="0" max="5" step="0.1" value="1.5">
+    </div>
+    <div class="control">
+      <label>Alignment — align(near) <span class="val" id="val-ali">1.0</span></label>
+      <input type="range" id="ali" min="0" max="5" step="0.1" value="1.0">
+    </div>
+    <div class="control">
+      <label>Cohesion — center(near) <span class="val" id="val-coh">1.0</span></label>
+      <input type="range" id="coh" min="0" max="5" step="0.1" value="1.0">
+    </div>
+    <div class="control">
+      <label>Flee — escape(shark) <span class="val" id="val-flee">4.0</span></label>
+      <input type="range" id="flee" min="0" max="10" step="0.1" value="4.0">
+    </div>
+    <div class="control">
+      <label>Flee trigger radius <span class="val" id="val-fleer">130</span></label>
+      <input type="range" id="fleer" min="20" max="300" step="5" value="130">
+    </div>
+
+    <div class="section-title">Motion limits</div>
+    <div class="control">
+      <label>Max speed <span class="val" id="val-speed">4.0</span></label>
+      <input type="range" id="speed" min="0.5" max="10" step="0.1" value="4.0">
+    </div>
+    <div class="control">
+      <label>Max steering force <span class="val" id="val-force">0.20</span></label>
+      <input type="range" id="force" min="0.02" max="1" step="0.01" value="0.20">
+    </div>
+
+    <div class="section-title">Display</div>
+    <div class="checkbox-row">
+      <input type="checkbox" id="sharkOn" checked>
+      <label for="sharkOn">Shark (mouse) enabled</label>
+    </div>
+    <div class="checkbox-row">
+      <input type="checkbox" id="showRadius" checked>
+      <label for="showRadius">Show flee radius</label>
+    </div>
+    <div class="checkbox-row">
+      <input type="checkbox" id="trails">
+      <label for="trails">Motion trails</label>
+    </div>
+
+    <div class="section-title">The rules (per fish f)</div>
+    <div class="algo"><span class="rule">near</span> = around(f)
+<span class="rule">sep</span>  = avoid(near)
+<span class="rule">ali</span>  = align(near)
+<span class="rule">coh</span>  = center(near)
+<span class="rule">flee</span> = escape(f, shark)
+
+f.vel += sep*W_sep + ali*W_ali
+       + coh*W_coh + flee*W_flee
+f.pos += limit(f.vel, maxSpeed)</div>
+  </div>
+
+  <div class="main">
+    <canvas id="canvas"></canvas>
+    <div class="hud">Fish caught: <span id="killCount">0</span></div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+function resize() {
+  canvas.width = canvas.parentElement.clientWidth;
+  canvas.height = canvas.parentElement.clientHeight;
+}
+window.addEventListener('resize', resize);
+resize();
+
+const params = {
+  count: 150, perc: 55, sep: 1.5, ali: 1.0, coh: 1.0,
+  flee: 4.0, fleer: 130, speed: 4.0, force: 0.20,
+  sharkOn: true, showRadius: true, trails: false
+};
+
+function bindSlider(id, key, decimals) {
+  const el = document.getElementById(id);
+  const label = document.getElementById('val-' + id);
+  el.addEventListener('input', () => {
+    params[key] = parseFloat(el.value);
+    if (label) label.textContent = decimals !== undefined ? params[key].toFixed(decimals) : params[key];
+    if (key === 'count') rebuildFish();
+  });
+}
+bindSlider('count', 'count', 0);
+bindSlider('perc', 'perc', 0);
+bindSlider('sep', 'sep', 1);
+bindSlider('ali', 'ali', 1);
+bindSlider('coh', 'coh', 1);
+bindSlider('flee', 'flee', 1);
+bindSlider('fleer', 'fleer', 0);
+bindSlider('speed', 'speed', 1);
+bindSlider('force', 'force', 2);
+
+document.getElementById('sharkOn').addEventListener('change', e => params.sharkOn = e.target.checked);
+document.getElementById('showRadius').addEventListener('change', e => params.showRadius = e.target.checked);
+document.getElementById('trails').addEventListener('change', e => params.trails = e.target.checked);
+
+let running = true;
+document.getElementById('toggleBtn').addEventListener('click', (e) => {
+  running = !running;
+  e.target.textContent = running ? 'Pause' : 'Resume';
+  if (running) requestAnimationFrame(loop);
+});
+document.getElementById('resetBtn').addEventListener('click', () => {
+  rebuildFish();
+  kills = 0;
+  document.getElementById('killCount').textContent = kills;
+});
+
+const shark = { x: -9999, y: -9999, angle: 0, active: false };
+canvas.addEventListener('mousemove', e => {
+  const rect = canvas.getBoundingClientRect();
+  const nx = e.clientX - rect.left;
+  const ny = e.clientY - rect.top;
+  const dx = nx - shark.x, dy = ny - shark.y;
+  if (shark.active && (dx !== 0 || dy !== 0)) {
+    shark.angle = Math.atan2(dy, dx);
+  }
+  shark.x = nx;
+  shark.y = ny;
+  shark.active = true;
+});
+canvas.addEventListener('mouseleave', () => { shark.active = false; });
+
+let fish = [];
+let kills = 0;
+const CATCH_RADIUS = 18;
+function rebuildFish() {
+  fish = [];
+  for (let i = 0; i < params.count; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    fish.push({
+      x: Math.random() * canvas.width,
+      y: Math.random() * canvas.height,
+      vx: Math.cos(angle) * params.speed * 0.5,
+      vy: Math.sin(angle) * params.speed * 0.5
+    });
+  }
+}
+rebuildFish();
+
+function step() {
+  const n = fish.length;
+  const perc2 = params.perc * params.perc;
+  const sepRadius = params.perc * 0.5;
+  const sepRadius2 = sepRadius * sepRadius;
+
+  for (let i = 0; i < n; i++) {
+    const b = fish[i];
+    let sepX = 0, sepY = 0;
+    let aliX = 0, aliY = 0, aliCount = 0;
+    let cohX = 0, cohY = 0, cohCount = 0;
+
+    for (let j = 0; j < n; j++) {
+      if (j === i) continue;
+      const o = fish[j];
+      const dx = o.x - b.x, dy = o.y - b.y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 < perc2 && d2 > 0.0001) {
+        aliX += o.vx; aliY += o.vy; aliCount++;
+        cohX += o.x; cohY += o.y; cohCount++;
+        if (d2 < sepRadius2) {
+          const d = Math.sqrt(d2);
+          sepX -= dx / d; sepY -= dy / d;
+        }
+      }
+    }
+
+    let ax = 0, ay = 0;
+
+    if (sepX !== 0 || sepY !== 0) {
+      const m = Math.hypot(sepX, sepY);
+      ax += (sepX / m) * params.sep;
+      ay += (sepY / m) * params.sep;
+    }
+    if (aliCount > 0) {
+      let dx = aliX / aliCount - b.vx, dy = aliY / aliCount - b.vy;
+      const m = Math.hypot(dx, dy);
+      if (m > 0.0001) { ax += (dx / m) * params.ali; ay += (dy / m) * params.ali; }
+    }
+    if (cohCount > 0) {
+      let dx = cohX / cohCount - b.x, dy = cohY / cohCount - b.y;
+      const m = Math.hypot(dx, dy);
+      if (m > 0.0001) { ax += (dx / m) * params.coh; ay += (dy / m) * params.coh; }
+    }
+    if (params.sharkOn && shark.active) {
+      const dx = b.x - shark.x, dy = b.y - shark.y;
+      const d = Math.hypot(dx, dy);
+      if (d < params.fleer && d > 0.0001) {
+        const strength = (1 - d / params.fleer) * params.flee;
+        ax += (dx / d) * strength;
+        ay += (dy / d) * strength;
+      }
+    }
+
+    const aMag = Math.hypot(ax, ay);
+    if (aMag > params.force) {
+      ax = (ax / aMag) * params.force;
+      ay = (ay / aMag) * params.force;
+    }
+
+    b.vx += ax; b.vy += ay;
+    const vMag = Math.hypot(b.vx, b.vy);
+    if (vMag > params.speed) {
+      b.vx = (b.vx / vMag) * params.speed;
+      b.vy = (b.vy / vMag) * params.speed;
+    } else if (vMag < params.speed * 0.3 && vMag > 0.0001) {
+      b.vx = (b.vx / vMag) * params.speed * 0.3;
+      b.vy = (b.vy / vMag) * params.speed * 0.3;
+    }
+
+    b.x += b.vx; b.y += b.vy;
+    if (b.x < 0) b.x += canvas.width;
+    if (b.x > canvas.width) b.x -= canvas.width;
+    if (b.y < 0) b.y += canvas.height;
+    if (b.y > canvas.height) b.y -= canvas.height;
+  }
+
+  if (params.sharkOn && shark.active && fish.length > 0) {
+    const survivors = [];
+    let caught = 0;
+    for (const b of fish) {
+      const d = Math.hypot(b.x - shark.x, b.y - shark.y);
+      if (d < CATCH_RADIUS) caught++;
+      else survivors.push(b);
+    }
+    if (caught > 0) {
+      fish = survivors;
+      kills += caught;
+      document.getElementById('killCount').textContent = kills;
+    }
+  }
+}
+
+function draw() {
+  if (params.trails) {
+    ctx.fillStyle = 'rgba(14,17,23,0.15)';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  } else {
+    ctx.fillStyle = '#0e1117';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+
+  if (params.sharkOn && shark.active && params.showRadius) {
+    ctx.beginPath();
+    ctx.setLineDash([5, 5]);
+    ctx.strokeStyle = 'rgba(255,75,75,0.5)';
+    ctx.arc(shark.x, shark.y, params.fleer, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  ctx.fillStyle = '#d8dadf';
+  for (const b of fish) {
+    const angle = Math.atan2(b.vy, b.vx);
+    const size = 6;
+    ctx.save();
+    ctx.translate(b.x, b.y);
+    ctx.rotate(angle);
+    ctx.beginPath();
+    ctx.moveTo(size, 0);
+    ctx.lineTo(-size * 0.7, size * 0.5);
+    ctx.lineTo(-size * 0.7, -size * 0.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  if (params.sharkOn && shark.active) {
+    drawShark(shark.x, shark.y, shark.angle);
+  }
+}
+
+function drawShark(x, y, angle) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  ctx.fillStyle = '#8a8f98';
+  ctx.strokeStyle = '#3a3d44';
+  ctx.lineWidth = 1;
+
+  ctx.beginPath();
+  ctx.moveTo(24, 0);
+  ctx.quadraticCurveTo(14, -10, -8, -7);
+  ctx.lineTo(-16, -15);
+  ctx.lineTo(-11, -2);
+  ctx.lineTo(-24, 0);
+  ctx.lineTo(-11, 2);
+  ctx.lineTo(-16, 15);
+  ctx.lineTo(-8, 7);
+  ctx.quadraticCurveTo(14, 10, 24, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(-2, -6);
+  ctx.lineTo(2, -19);
+  ctx.lineTo(9, -6);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+function loop() {
+  if (!running) return;
+  step();
+  draw();
+  requestAnimationFrame(loop);
+}
+loop();
+</script>
+</body>
+</html>
